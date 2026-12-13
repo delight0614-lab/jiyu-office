@@ -267,8 +267,28 @@ g[data-status="needs"] .char-bob{animation:wiggle 1.4s ease-in-out infinite}
 }
 .task .del{width:26px;height:26px;border-radius:8px;color:#c79aa9;font-size:14px;line-height:1;display:grid;place-items:center}
 .task .del:hover{background:#ffe9ef;color:#c0345a}
-.task.done{opacity:.62}
-.task.done .ttl{text-decoration:line-through;text-decoration-color:#cbb6bf}
+.task .result{
+  background:#f4fbf8;border-radius:12px;padding:9px 11px 10px;box-shadow:inset 0 0 0 1px #d3ecdf;
+  border-left:3px solid var(--mint);
+}
+.task .result .rtag{
+  display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:850;color:#1f7a63;
+  letter-spacing:.02em;margin-bottom:3px;
+}
+.task .result .rtext{font-size:12.5px;line-height:1.58;color:#2f4a44;word-break:keep-all;white-space:pre-wrap}
+.task .result .rtext a{color:#b8314f;text-decoration:underline;text-underline-offset:2px;word-break:break-all}
+.task .result .rlink{
+  display:inline-flex;align-items:center;gap:4px;margin-top:6px;font-size:11.5px;font-weight:800;
+  color:#1f7a63;background:#fff;border-radius:9px;padding:4px 9px;box-shadow:inset 0 0 0 1px #bfe8dc;
+  text-decoration:none;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.task .result .rlink:hover{background:#e7f8f2}
+/* 완료된 일: 제목만 살짝 연하게, 결과 박스는 또렷하게 */
+.task.done{opacity:1}
+.task.done .ttl{text-decoration:line-through;text-decoration-color:#cbb6bf;color:#8b7983}
+.task.done .memo{opacity:.65}
+.task.done .bar{opacity:.85}
+.task.done .result{opacity:1;box-shadow:inset 0 0 0 1px #c6e6d8}
 .empty-state{
   text-align:center;color:var(--muted);font-size:12.5px;padding:22px 10px;line-height:1.6;
   border:1.5px dashed var(--line-strong);border-radius:16px;background:rgba(255,255,255,.5);
@@ -601,13 +621,17 @@ PATCH {URL}/office/assistants/dots.json      ← 내 상태 바꾸기
      <b>{"status":"working","note":"자료 조사 중"}</b>
 PUT  {URL}/office/tasks/&lt;id&gt;.json            ← 할 일 추가 · 수정
      <b>{"title":"기말 예상족보 정리","owner":"dots","status":"todo","memo":"","createdAt":1734000000000}</b>
+PATCH {URL}/office/tasks/&lt;id&gt;.json           ← 완료 처리하며 결과 남기기
+     <b>{"status":"done","note":"정리 끝났어요","resultUrl":"https://..."}</b>
 PUT  {URL}/office/messages/&lt;id&gt;.json         ← 토론방에 말 남기기
      <b>{"author":"dots","text":"자료 찾아봤어요","at":1734000000000}</b>
 DELETE {URL}/office/tasks/&lt;id&gt;.json         ← 할 일 지우기</pre>
     <div class="note-box">
       <b>상태 값</b> — 비서: <code>idle</code>(대기 중) / <code>working</code>(작업 중) / <code>needs</code>(지유님 확인 필요) ·
       업무: <code>todo</code> → <code>doing</code> → <code>review</code> → <code>done</code><br>
-      <b>비서 id</b> — <code>berry</code>(딸기) · <code>dots</code>(다츠) · <code>muse</code>(뮤즈) · <code>duet</code>(듀엣)
+      <b>비서 id</b> — <code>berry</code>(딸기) · <code>dots</code>(다츠) · <code>muse</code>(뮤즈) · <code>duet</code>(듀엣)<br>
+      <b>완료 카드에 결과 남기기</b> — 업무에 <code>note</code>(결과 요약)와 <code>resultUrl</code>(결과 링크)을 함께 보내면,
+      <code>done</code>으로 바꿨을 때 업무 카드에 <b>결과 박스와 클릭되는 링크</b>가 바로 보여요. 주소는 <code>note</code> 안에 적어도 자동으로 링크가 돼요.
     </div>
 
     <div class="step" style="margin-top:16px"><div class="n">4</div><div class="b"><b>아직 주소가 없다면</b> — 파이어베이스에서 1분이면 만들 수 있어요.</div></div>
@@ -694,10 +718,17 @@ DELETE {URL}/office/tasks/&lt;id&gt;.json         ← 할 일 지우기</pre>
       Object.keys(raw.tasks).forEach(function (k) {
         var t = raw.tasks[k]; if (!t || typeof t !== 'object') return;
         if (!t.title) return;
+        var noteRaw = (typeof t.note === 'string') ? t.note
+          : (typeof t.result === 'string') ? t.result
+          : (typeof t.resultText === 'string') ? t.resultText : '';
+        var urlRaw = (typeof t.resultUrl === 'string') ? t.resultUrl.trim() : '';
+        if (!urlRaw && typeof t.resultLink === 'string') urlRaw = t.resultLink.trim();
         out.tasks[k] = {
           id: k,
           title: String(t.title).slice(0, 160),
           memo: typeof t.memo === 'string' ? t.memo.slice(0, 1200) : '',
+          note: String(noteRaw).slice(0, 2000),
+          resultUrl: urlRaw.slice(0, 500),
           owner: A_BY_ID[t.owner] ? t.owner : 'berry',
           status: TASK_STATUS[t.status] ? t.status : 'todo',
           createdAt: Number(t.createdAt) || 0,
@@ -835,6 +866,14 @@ DELETE {URL}/office/tasks/&lt;id&gt;.json         ← 할 일 지우기</pre>
     if (d.toDateString() === n.toDateString()) return fmtTime(ms);
     return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + fmtTime(ms);
   }
+  function linkify(s) {
+    return esc(s).replace(/((?:https?:\/\/|www\.)[^\s<>"']+)/g, function (m) {
+      var url = m.replace(/[.,;:!?)\]]+$/, '');
+      var tail = m.slice(url.length);
+      var href = url.charAt(0) === 'w' ? 'http://' + url : url;
+      return '<a href="' + href + '" target="_blank" rel="noopener">' + url + '</a>' + tail;
+    });
+  }
   function assistantOf(id) { return A_BY_ID[id] || null; }
   function authorOf(id) { return id === 'jiyu' ? ME : A_BY_ID[id]; }
 
@@ -963,10 +1002,24 @@ DELETE {URL}/office/tasks/&lt;id&gt;.json         ← 할 일 지우기</pre>
     var opts = ['todo', 'doing', 'review', 'done'].map(function (k) {
       return '<option value="' + k + '"' + (t.status === k ? ' selected' : '') + '>' + TASK_STATUS[k].label + '</option>';
     }).join('');
+    var resultHtml = '';
+    if (t.note || t.resultUrl) {
+      var showLink = t.resultUrl && t.note.indexOf(t.resultUrl) === -1;
+      var linkLabel = t.resultUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
+      resultHtml =
+        '<div class="result">' +
+          '<div class="rtag">📎 결과</div>' +
+          (t.note ? '<div class="rtext">' + linkify(t.note) + '</div>' : '') +
+          (showLink
+            ? '<a class="rlink" href="' + esc(t.resultUrl) + '" target="_blank" rel="noopener" title="' + esc(t.resultUrl) + '">결과 링크 열기 ↗ <span style="font-weight:600;opacity:.75">' + esc(linkLabel.length > 34 ? linkLabel.slice(0, 34) + '…' : linkLabel) + '</span></a>'
+            : '') +
+        '</div>';
+    }
     return '' +
       '<div class="task' + (t.status === 'done' ? ' done' : '') + '" data-task="' + t.id + '">' +
         '<div class="ttl">' + esc(t.title) + '</div>' +
         (t.memo ? '<div class="memo">' + esc(t.memo) + '</div>' : '') +
+        resultHtml +
         '<div class="bar">' +
           ownerChip(t.owner) +
           '<span class="pill ' + st.cls + '"><i></i>' + st.label + '</span>' +
@@ -988,7 +1041,7 @@ DELETE {URL}/office/tasks/&lt;id&gt;.json         ← 할 일 지우기</pre>
     var review = all.filter(function (t) { return t.status === 'review'; });
     var done = all.filter(function (t) { return t.status === 'done'; });
 
-    var sig = 'b|' + all.map(function (t) { return t.id + t.status + t.title + t.memo + t.owner; }).join('|');
+    var sig = 'b|' + all.map(function (t) { return t.id + t.status + t.title + t.memo + t.owner + (t.note || '') + (t.resultUrl || ''); }).join('|');
     if (sig === rendered.boardSig) { return; }
     rendered.boardSig = sig;
 
