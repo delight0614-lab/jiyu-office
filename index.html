@@ -283,6 +283,10 @@ g[data-status="needs"] .char-bob{animation:wiggle 1.4s ease-in-out infinite}
   text-decoration:none;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }
 .task .result .rlink:hover{background:#e7f8f2}
+/* 아직 끝나지 않은 업무의 메모는 담백하게 */
+.task .result.soft{background:#faf8f3;box-shadow:inset 0 0 0 1px #ece0cd;border-left-color:#e6a325}
+.task .result.soft .rtag{color:#8a6411}
+.task .result.soft .rtext{color:#5d5140}
 /* 완료된 일: 제목만 살짝 연하게, 결과 박스는 또렷하게 */
 .task.done{opacity:1}
 .task.done .ttl{text-decoration:line-through;text-decoration-color:#cbb6bf;color:#8b7983}
@@ -1007,8 +1011,8 @@ DELETE {URL}/office/tasks/&lt;id&gt;.json         ← 할 일 지우기</pre>
       var showLink = t.resultUrl && t.note.indexOf(t.resultUrl) === -1;
       var linkLabel = t.resultUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
       resultHtml =
-        '<div class="result">' +
-          '<div class="rtag">📎 결과</div>' +
+        '<div class="result' + (t.status === 'done' ? '' : ' soft') + '">' +
+          '<div class="rtag">' + (t.status === 'done' ? '📎 결과' : '📝 메모') + '</div>' +
           (t.note ? '<div class="rtext">' + linkify(t.note) + '</div>' : '') +
           (showLink
             ? '<a class="rlink" href="' + esc(t.resultUrl) + '" target="_blank" rel="noopener" title="' + esc(t.resultUrl) + '">결과 링크 열기 ↗ <span style="font-weight:600;opacity:.75">' + esc(linkLabel.length > 34 ? linkLabel.slice(0, 34) + '…' : linkLabel) + '</span></a>'
