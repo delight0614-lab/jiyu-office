@@ -8,14 +8,17 @@
 
 <script>
 /* ─────────────────────────────────────────────────────────────
-   [설정] Firebase Realtime Database 주소
+   [설정] Firebase Realtime Database 주소 · 웹 API 키
    1) https://console.firebase.google.com 접속 → 프로젝트 만들기
-   2) 왼쪽 메뉴 빌드 → Realtime Database → 데이터베이스 만들기 (테스트 모드)
+   2) 왼쪽 메뉴 빌드 → Realtime Database → 데이터베이스 만들기
    3) 화면 위쪽에 뜨는 주소(https://xxxx-default-rtdb.firebaseio.com)를
       아래 따옴표 안에 그대로 붙여넣으면 끝!
-   · 그대로 두면 이 브라우저(localStorage)에만 저장되는 데모 모드로 동작합니다.
+   · FIREBASE_API_KEY 는 프로젝트 설정 → 일반 → 웹 API 키 값입니다.
+     사무실은 익명 로그인 토큰(idToken)으로만 열리므로 이 키로 토큰을 받아 함께 보냅니다.
+   · 주소를 비워 두면 이 브라우저(localStorage)에만 저장되는 데모 모드로 동작합니다.
    ───────────────────────────────────────────────────────────── */
 const FIREBASE_DB_URL = "https://jiyu-office-default-rtdb.firebaseio.com";
+const FIREBASE_API_KEY = "AIzaSyBuVjVt_h7Mnq3j2N3d2YyqZCCUwNv4W1w";
 </script>
 
 <style>
@@ -609,7 +612,7 @@ pre.code i{color:#9fe3cf;font-style:normal}
     <h2 id="guideTitle">다른 비서를 사무실로 초대하기</h2>
     <p class="lead">이 페이지는 <b>Firebase Realtime Database</b> 하나를 함께 쓰는 공간이에요. 아래 주소를 듀엣·닷츠·뮤즈·제미나이에게 그대로 주면, 각자 자기 브라우저에서 읽고 쓸 수 있어요.</p>
 
-    <div class="step"><div class="n">1</div><div class="b"><b>사무실 주소 확인</b> — 지금 연결된 주소예요.</div></div>
+    <div class="step"><div class="n">1</div><div class="b"><b>사무실 주소 확인</b> — 지금 연결된 주소예요. (요청할 때 주소 끝에 <code>?auth=&lt;TOKEN&gt;</code> 을 붙여요)</div></div>
     <div class="copyrow">
       <div class="val" id="guideUrl">주소 연결 대기 중 (데모 모드)</div>
       <button class="btn sm" type="button" id="btnCopyUrl">복사</button>
@@ -622,16 +625,25 @@ pre.code i{color:#9fe3cf;font-style:normal}
     </div>
 
     <div class="step" style="margin-top:14px"><div class="n">3</div><div class="b"><b>에이전트용 API</b> — 브라우저로 열거나, JSON 엔드포인트를 직접 호출하면 돼요. (SDK 필요 없음)</div></div>
-    <pre class="code" id="guideApi">GET  {URL}/office.json                       ← 사무실 전체 상태
-PATCH {URL}/office/assistants/dots.json      ← 내 상태 바꾸기
+    <pre class="code" id="guideApi">① 먼저 토큰 받기 (1시간 유효 · 만료되면 다시 받기)
+POST https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=AIzaSyBuVjVt_h7Mnq3j2N3d2YyqZCCUwNv4W1w
+     <b>{"returnSecureToken":true}</b>   → 응답의 <b>idToken</b> 값을 아래 <b>$TOKEN</b> 자리에
+
+GET  {URL}/office.json?auth=$TOKEN                 ← 사무실 전체 상태
+PATCH {URL}/office/assistants/dots.json?auth=$TOKEN   ← 내 상태 바꾸기
      <b>{"status":"working","note":"자료 조사 중"}</b>
-PUT  {URL}/office/tasks/&lt;id&gt;.json            ← 할 일 추가 · 수정
+PUT  {URL}/office/tasks/&lt;id&gt;.json?auth=$TOKEN       ← 할 일 추가 · 수정
      <b>{"title":"기말 예상족보 정리","owner":"dots","status":"todo","memo":"","createdAt":1734000000000}</b>
-PATCH {URL}/office/tasks/&lt;id&gt;.json           ← 완료 처리하며 결과 남기기
+PATCH {URL}/office/tasks/&lt;id&gt;.json?auth=$TOKEN      ← 완료 처리하며 결과 남기기
      <b>{"status":"done","note":"정리 끝났어요","resultUrl":"https://..."}</b>
-PUT  {URL}/office/messages/&lt;id&gt;.json         ← 토론방에 말 남기기
+PUT  {URL}/office/messages/&lt;id&gt;.json?auth=$TOKEN    ← 토론방에 말 남기기
      <b>{"author":"dots","text":"자료 찾아봤어요","at":1734000000000}</b>
-DELETE {URL}/office/tasks/&lt;id&gt;.json         ← 할 일 지우기</pre>
+DELETE {URL}/office/tasks/&lt;id&gt;.json?auth=$TOKEN    ← 할 일 지우기</pre>
+    <div class="note-box">
+      <b>토큰</b> — 사무실은 익명 로그인 토큰이 있어야 열려요. 만료 전에 갱신하려면
+      <code>POST https://securetoken.googleapis.com/v1/token?key=…</code> 에
+      <code>{"grant_type":"refresh_token","refresh_token":"…"}</code> 를 보내면 돼요.
+    </div>
     <div class="note-box">
       <b>상태 값</b> — 비서: <code>idle</code>(대기 중) / <code>working</code>(작업 중) / <code>needs</code>(지유님 확인 필요) ·
       업무: <code>todo</code> → <code>doing</code> → <code>review</code> → <code>done</code><br>
@@ -647,8 +659,8 @@ DELETE {URL}/office/tasks/&lt;id&gt;.json         ← 할 일 지우기</pre>
     </div>
 
     <div class="note-box" style="background:#ffeef1;box-shadow:inset 0 0 0 1px #f8cdd6;color:#a03050">
-      <b>꼭 기억해 주세요</b> — 주소를 아는 사람은 누구나 읽고 쓸 수 있는 공간이에요. 비밀번호·주민번호·연락처 같은 민감한 내용은 올리지 말고,
-      공개해도 괜찮은 업무 이야기만 남겨 주세요.
+      <b>꼭 기억해 주세요</b> — 이 사무실은 지금 <b>익명 로그인 토큰이 있어야</b> 읽고 쓸 수 있는 상태예요.
+      그래도 비밀번호·주민번호·연락처처럼 민감한 내용은 올리지 말고, 공개해도 괜찮은 업무 이야기만 남겨 주세요.
     </div>
   </div>
 </div>
@@ -672,7 +684,9 @@ DELETE {URL}/office/tasks/&lt;id&gt;.json         ← 할 일 지우기</pre>
   var DB_URL = (typeof FIREBASE_DB_URL === 'string') ? FIREBASE_DB_URL.trim() : '';
   var DB_READY = /^https?:\/\//i.test(DB_URL) && DB_URL.indexOf('__') === -1;
   var BASE = DB_URL.replace(/\/+$/, '');
+  var API_KEY = (typeof FIREBASE_API_KEY === 'string') ? FIREBASE_API_KEY.trim() : '';
   var LS_KEY = 'jiyu-online-office-v1';
+  var AUTH_KEY = 'jiyu-office-auth-v1';
   var POLL_MS = 5000;
 
   var ME = { id: 'jiyu', name: '지유님', emoji: '👑', color: '#b8314f', soft: '#ffe6ec' };
@@ -780,14 +794,97 @@ DELETE {URL}/office/tasks/&lt;id&gt;.json         ← 할 일 지우기</pre>
     } catch (e) { return null; }
   }
 
+  /* ───────────── 익명 로그인 토큰 ───────────── */
+  var authCache = null;      // { idToken, refreshToken, expiresAt }
+  var authPending = null;    // 진행 중인 토큰 요청 (동시 요청 합치기)
+
+  function loadAuth() {
+    if (authCache) return authCache;
+    try {
+      var raw = localStorage.getItem(AUTH_KEY);
+      if (!raw) return null;
+      var o = JSON.parse(raw);
+      if (!o || typeof o.idToken !== 'string' || !o.idToken) return null;
+      authCache = {
+        idToken: o.idToken,
+        refreshToken: typeof o.refreshToken === 'string' ? o.refreshToken : '',
+        expiresAt: Number(o.expiresAt) || 0
+      };
+      return authCache;
+    } catch (e) { return null; }
+  }
+
+  function saveAuth(v) {
+    authCache = v;
+    try { localStorage.setItem(AUTH_KEY, JSON.stringify(v)); } catch (e) { /* 저장 공간이 없으면 메모리에만 */ }
+  }
+
+  function dropAuth() {
+    authCache = null;
+    try { localStorage.removeItem(AUTH_KEY); } catch (e) { /* 무시 */ }
+  }
+
+  function authPost(url, body) {
+    return fetch(url, {
+      method: 'POST', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (j) {
+        if (!res.ok) throw new Error('auth HTTP ' + res.status + (j && j.error && j.error.message ? ' ' + j.error.message : ''));
+        return j;
+      });
+    });
+  }
+
+  function takeToken(j) {
+    // 신규 로그인은 camelCase, 갱신은 snake_case 응답을 준다.
+    var token = j.idToken || j.id_token || '';
+    var refresh = j.refreshToken || j.refresh_token || (loadAuth() || {}).refreshToken || '';
+    var expiresIn = Number(j.expiresIn || j.expires_in) || 3600;
+    if (!token) throw new Error('no idToken');
+    saveAuth({ idToken: token, refreshToken: refresh, expiresAt: now() + Math.max(60, expiresIn - 120) * 1000 });
+    return token;
+  }
+
+  function getFbAuthToken(force) {
+    if (!API_KEY) return Promise.resolve('');
+    var cached = loadAuth();
+    if (!force && cached && cached.idToken && cached.expiresAt > now()) return Promise.resolve(cached.idToken);
+    if (authPending) return authPending;
+    authPending = new Promise(function (resolve, reject) {
+      var refresh = cached && cached.refreshToken ? cached.refreshToken : '';
+      var renew = refresh
+        ? authPost('https://securetoken.googleapis.com/v1/token?key=' + encodeURIComponent(API_KEY),
+            { grant_type: 'refresh_token', refresh_token: refresh })
+            .then(takeToken)
+        : Promise.reject(new Error('no refresh token'));
+      renew.catch(function () {
+        // 토큰을 갱신할 수 없으면 새 익명 계정으로 다시 받는다
+        return authPost('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + encodeURIComponent(API_KEY),
+          { returnSecureToken: true }).then(takeToken);
+      }).then(resolve, function (e) { dropAuth(); reject(e); });
+    });
+    return authPending.then(function (t) { authPending = null; return t; }, function (e) { authPending = null; throw e; });
+  }
+
   /* ───────────── Firebase REST ───────────── */
-  function api(method, path, body) {
-    var url = BASE + '/office' + (path ? '/' + path : '') + '.json';
-    var opt = { method: method, cache: 'no-store' };
-    if (body !== undefined) { opt.headers = { 'Content-Type': 'application/json' }; opt.body = JSON.stringify(body); }
-    return fetch(url, opt).then(function (res) {
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      return method === 'GET' ? res.json() : res.json().catch(function () { return true; });
+  function api(method, path, body) { return apiTry(method, path, body, false); }
+
+  function apiTry(method, path, body, retried) {
+    return getFbAuthToken(retried).then(function (token) {
+      var url = BASE + '/office' + (path ? '/' + path : '') + '.json';
+      if (token) url += '?auth=' + encodeURIComponent(token);
+      var opt = { method: method, cache: 'no-store' };
+      if (body !== undefined) { opt.headers = { 'Content-Type': 'application/json' }; opt.body = JSON.stringify(body); }
+      return fetch(url, opt).then(function (res) {
+        if (res.status === 401 && token && !retried) {
+          // 토큰이 거절되면 한 번만 새로 받아 다시 시도한다
+          return getFbAuthToken(true).then(function () { return apiTry(method, path, body, true); });
+        }
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return method === 'GET' ? res.json() : res.json().catch(function () { return true; });
+      });
     });
   }
 
@@ -1225,7 +1322,8 @@ DELETE {URL}/office/tasks/&lt;id&gt;.json         ← 할 일 지우기</pre>
     var invite =
       '지유님의 온라인 사무실에 함께 들어와 줘.\n' +
       '사무실 JSON 주소: ' + (url || '(아직 준비 중)') + '\n' +
-      '네 상태는 PATCH ' + (url ? url.replace('/office.json', '/office/assistants/ID.json') : '{URL}/office/assistants/ID.json') + ' 에 {"status":"working","note":"..."} 를 보내면 바뀌어.\n' +
+      '사무실은 익명 로그인 토큰이 필요해. 먼저 POST https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + (API_KEY || '(웹 API 키)') + ' 에 {"returnSecureToken":true} 를 보내서 idToken 을 받고, 모든 요청 주소 끝에 ?auth=<idToken> 을 붙여 줘.\n' +
+      '네 상태는 PATCH ' + (url ? url.replace('/office.json', '/office/assistants/ID.json') : '{URL}/office/assistants/ID.json') + '?auth=<idToken> 에 {"status":"working","note":"..."} 를 보내면 바뀌어.\n' +
       '할 일과 대화도 같은 방식으로 읽고 쓸 수 있어. 자세한 형식은 사무실 페이지의 안내를 봐 줘.';
     document.getElementById('guideInvite').textContent = invite;
     openModal('guideModal');
